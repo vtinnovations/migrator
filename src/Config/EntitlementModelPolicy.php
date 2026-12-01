@@ -125,10 +125,13 @@ final class EntitlementModelPolicy
                 $record->maskedKey(),
                 $startsAt,
                 $record->verifiedAt(),
+                $record->isDemo(),
             );
         }
 
         // Expired. Only an expired Pro with signed free_available retains the documented Free set.
+        // The fallback is Free, never Demo: the package is rewritten to `free` below and the demo
+        // marker is deliberately NOT carried over, because the server drops it on a free fallback.
         if (self::PKG_PRO === $package && $record->freeAvailable()) {
             return EntitlementState::licensed(
                 EntitlementState::STATUS_PRO_FREE_FALLBACK,

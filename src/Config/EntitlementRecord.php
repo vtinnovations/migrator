@@ -182,6 +182,24 @@ final class EntitlementRecord
         return true === ($this->document['free_available'] ?? false);
     }
 
+    /**
+     * Whether this licence is a demo: a time-limited Pro, not a separate tier.
+     *
+     * The server writes `license_is_demo` ONLY on a demo, and then only as `true` — it is never
+     * sent as `false`, payloads issued before the field existed do not carry it, and a free
+     * fallback drops it. So absence means "not a demo", permanently, and the strict `true ===`
+     * comparison (the same form {@see self::lifetime()} and {@see self::freeAvailable()} use)
+     * makes a missing, null or non-boolean value read as false without erroring.
+     *
+     * This is DISPLAY information only. The package alone cannot tell a demo from a Pro, because
+     * a demo signs `license_package: pro` and is granted the full Pro capability set — the expiry
+     * is what limits it. Nothing here feeds a gate; see {@see EntitlementState::allows()}.
+     */
+    public function isDemo(): bool
+    {
+        return true === ($this->document['license_is_demo'] ?? false);
+    }
+
     public function signature(): string
     {
         return (string) ($this->document['signature'] ?? '');

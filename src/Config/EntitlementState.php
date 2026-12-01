@@ -55,9 +55,18 @@ final class EntitlementState
     public const CAPABILITIES = [self::CAP_ARCHIVE, self::CAP_DIRECT];
 
     /**
-     * The last three arguments exist for the administrator surface alone: the key already masked,
-     * and the two timestamps that are not part of any gate. They travel on the state so the status
-     * block can show which licence is installed without reading the stored key itself.
+     * Display-only package labels. The value shown in the licence section is exactly one of these
+     * three, translated via the `tcmig` catalog — never a term length, never a raw wire string.
+     */
+    public const LABEL_FREE = 'panel_pkg_free';
+    public const LABEL_PRO = 'panel_pkg_pro';
+    public const LABEL_DEMO = 'panel_pkg_demo';
+
+    /**
+     * The last four arguments exist for the administrator surface alone: the key already masked,
+     * the two timestamps that are not part of any gate, and the demo marker. They travel on the
+     * state so the status block can show which licence is installed without reading the stored key
+     * itself.
      *
      * @param list<string> $features     the signed licence feature list, verbatim
      * @param list<string> $capabilities what this state actually grants (subset of CAPABILITIES)
@@ -75,6 +84,7 @@ final class EntitlementState
         public readonly string $maskedKey = '',
         public readonly ?int $startsAt = null,
         public readonly ?int $verifiedAt = null,
+        public readonly bool $isDemo = false,
     ) {
     }
 
@@ -100,13 +110,14 @@ final class EntitlementState
         string $maskedKey = '',
         ?int $startsAt = null,
         ?int $verifiedAt = null,
+        bool $isDemo = false,
     ): self {
         if ([] === $capabilities) {
             // Fail closed rather than mint a licensed-looking state with an empty grant set.
             return self::unlicensed('no_capability_granted');
         }
 
-        return new self($status, $package, $matchedDomain, $expiresAt, $lifetime, $version, $features, $capabilities, '', $maskedKey, $startsAt, $verifiedAt);
+        return new self($status, $package, $matchedDomain, $expiresAt, $lifetime, $version, $features, $capabilities, '', $maskedKey, $startsAt, $verifiedAt, $isDemo);
     }
 
     /**
@@ -143,5 +154,42 @@ final class EntitlementState
     public function isLicensed(): bool
     {
         return [] !== $this->capabilities;
+    }
+
+    /**
+     * The catalog key for the package shown in the licence section — Free, Pro or Demo, and
+     * nothing else. Returns '' when the package is one this build does not know, so the row shows
+     * its em-dash placeholder rather than inventing a tier name.
+     *
+     * DISPLAY ONLY. This is deliberately NOT a predicate any gate may call: it cannot subtract a
+     * capability, and a demo keeps the full Pro grant it was signed with. Gates call
+     * {@see self::allows()}, which does not consult the package, the status or the demo marker.
+     *
+     * Resolved in a fixed order, first match wins:
+     *
+     *   1. the signed `license_is_demo` marker — the ONLY thing that distinguishes a demo from a
+     *      Pro, because a demo signs `license_package: pro`;
+     *   2. an explicit `demo` package string (vocabulary this build does not currently issue, but
+     *      must not mislabel if it ever arrives);
+     *   3. `trial` — this bundle's own older word for a time-limited Pro, i.e. a demo;
+     *   4. `free`, then `pro`.
+     *
+     * Demo is never inferred from anything else: not from the term length, the lifetime flag, how
+     * near the expiry is, a feature name, or the free-fallback flag. A free fallback is Free — and
+     * it arrives here already rewritten to the `free` package by the model policy, so it matches
+     * rule 4 and can never reach a demo branch.
+     */
+    public function packageLabelKey(): string
+    {
+        if ($this->isDemo) {
+            return self::LABEL_DEMO;
+        }
+
+        return match ($this->package) {
+            'demo', 'trial' => self::LABEL_DEMO,
+            'free' => self::LABEL_FREE,
+            'pro' => self::LABEL_PRO,
+            default => '',
+        };
     }
 }

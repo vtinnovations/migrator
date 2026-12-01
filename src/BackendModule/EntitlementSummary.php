@@ -126,7 +126,7 @@ final class EntitlementSummary
     {
         $parts = [
             $this->t('panel_key').': '.($state->maskedKey ?: '—'),
-            $this->t('panel_package').': '.strtoupper($state->package),
+            $this->t('panel_package').': '.$this->packageLabel($state),
             $this->t('panel_valid_from').': '.$this->moment($state->startsAt),
             $this->t('panel_valid_until').': '.($state->lifetime
                 ? $this->t('panel_lifetime')
@@ -165,6 +165,24 @@ final class EntitlementSummary
             $this->esc($this->t('panel_capabilities')),
             $this->esc(implode(' · ', $parts)),
         );
+    }
+
+    /**
+     * The package row's value: Free, Pro or Demo, translated, and nothing else.
+     *
+     * Rendered as written. The value is NOT upper-cased: forcing a translated word to upper case
+     * mangles non-ASCII locales and reads as shouting in German.
+     *
+     * The term is not the package: a yearly and a lifetime Pro are both "Pro",
+     * and the "valid until" row directly below already carries the expiry date or the lifetime
+     * wording, so dropping the term loses nothing. An unknown package shows the same em-dash
+     * placeholder the key and timestamp rows use rather than a guessed tier name.
+     */
+    private function packageLabel(EntitlementState $state): string
+    {
+        $key = $state->packageLabelKey();
+
+        return '' !== $key ? $this->t($key) : '—';
     }
 
     private function moment(?int $timestamp): string
